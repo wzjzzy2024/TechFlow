@@ -12,6 +12,15 @@ main { padding: 34px 0 80px; }
 h1 { font-size: clamp(25px, 4vw, 32px); line-height: 1.4; }
 h2 { font-size: 21px; line-height: 1.45; }
 .heading { justify-content: space-between; margin-bottom: 22px; }
+.heading, nav { flex-wrap: wrap; }
+nav { height: auto; min-height: 74px; padding: 10px 0; }
+.searchbar { display: flex; flex: 1; min-width: 220px; max-width: 520px; gap: 6px; }
+.searchbar input { min-width: 0; }
+.searchbar button { white-space: nowrap; }
+.card em { font-style: normal; color: #925009; background: #fff0be; }
+@media (max-width: 720px) {
+  .heading .searchbar { order: 3; flex-basis: 100%; max-width: none; }
+}
 button, input, textarea, select { font: inherit; color: inherit; border-radius: 8px; }
 button, .primary { cursor: pointer; padding: 7px 14px; border: 0; font-size: 15px; background: transparent; border-radius: 8px; }
 button:hover, .selected { background: #def1eb; color: #006254; }

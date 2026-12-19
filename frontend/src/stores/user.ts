@@ -22,6 +22,10 @@ export const useUser = defineStore('user', {
     unreadNotifyCount: Number(localStorage.getItem('tf_unreadNotifyCount') || 0),
   }),
   actions: {
+    setUnread(count: number) {
+      this.unreadNotifyCount = count
+      localStorage.setItem('tf_unreadNotifyCount', String(count))
+    },
     save(tokens: Tokens, user?: User) {
       if (user) this.user = user
       this.accessToken = tokens.accessToken

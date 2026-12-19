@@ -4,6 +4,7 @@ import com.techflow.common.api.*;
 import com.techflow.common.exception.BizException;
 import com.techflow.common.util.SecurityUtils.Principal;
 import com.techflow.module.article.ArticleService;
+import com.techflow.module.mq.MqEvent;
 import com.techflow.module.interaction.InteractionMapper.Comment;
 import com.techflow.module.user.UserService;
 import jakarta.validation.constraints.*;
@@ -52,6 +53,8 @@ public class InteractionService {
         if (delta != 0) {
             mapper.counts(id, like ? delta : 0, like ? 0 : delta, 0);
             changed(id, delta * (like ? 2 : 3));
+            if (add) events.publishEvent(MqEvent.create(like ? "interaction.like" : "interaction.favorite",
+                id, article.authorId, 0));
         }
         return new Reaction(add, (like ? article.likeCount : article.favoriteCount) + delta);
     }
@@ -67,7 +70,7 @@ public class InteractionService {
 
     @Transactional(rollbackFor=Exception.class)
     public Reply post(long id, long user, Input dto) {
-        articles.published(id, true);
+        var article = articles.published(id, true);
         Comment comment = new Comment();
         comment.articleId = id;
         comment.userId = user;
@@ -86,6 +89,8 @@ public class InteractionService {
         mapper.insert(comment);
         mapper.counts(id, 0, 0, 1);
         changed(id, 4);
+        long recipient = comment.replyToUserId == null ? article.authorId : comment.replyToUserId;
+        events.publishEvent(MqEvent.create("interaction.comment", id, recipient, 0));
         return view(mapper.get(comment.id), List.of());
     }
 
@@ -105,6 +110,7 @@ public class InteractionService {
     private void changed(long id, int points) {
         events.publishEvent(new com.techflow.module.article.ArticleCacheService.Changed(id));
         events.publishEvent(new com.techflow.module.article.ArticleTraffic.Points(id, points));
+        events.publishEvent(MqEvent.create("behavior.score", id, 0, points));
     }
 
     private Reply view(Comment row, List<Reply> replies) {

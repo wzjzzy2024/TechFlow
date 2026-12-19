@@ -1,6 +1,23 @@
 server:
   port: ${SERVER_PORT:8080}
 spring:
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:techflow}
+    password: ${RABBITMQ_PASSWORD}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: 10
+        retry:
+          enabled: false
+  elasticsearch:
+    uris: ${ES_URIS:http://localhost:9200}
   data:
     redis:
       host: ${REDIS_HOST:localhost}

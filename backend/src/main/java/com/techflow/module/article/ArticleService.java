@@ -4,6 +4,7 @@ import com.techflow.common.api.*;
 import com.techflow.common.exception.BizException;
 import com.techflow.common.util.SecurityUtils.Principal;
 import com.techflow.module.user.UserService;
+import com.techflow.module.mq.MqEvent;
 import jakarta.validation.constraints.*;
 import java.time.*;
 import java.util.List;
@@ -64,16 +65,19 @@ public class ArticleService {
         articles.insert(article);
         addTags(article.id, dto.tags());
         events.publishEvent(new ArticleCacheService.Changed(article.id));
+        if (article.status == 1) events.publishEvent(MqEvent.create("article.published", article.id, actor, 0));
         return saved(article);
     }
 
     @Transactional(rollbackFor=Exception.class)
     public Saved update(long id, Write dto, Principal actor) {
         var article = forEdit(id, actor);
+        boolean publishing = article.status != 1 && dto.status() == 1;
         apply(article, dto);
         articles.edit(article);
         articles.clearTags(id);
         addTags(id, dto.tags());
+        events.publishEvent(MqEvent.create(publishing ? "article.published" : "article.updated", id, article.authorId, 0));
         events.publishEvent(new ArticleCacheService.Changed(id));
         return saved(article);
     }
@@ -82,6 +86,7 @@ public class ArticleService {
     public void delete(long id, Principal actor) {
         forEdit(id, actor);
         articles.deleteById(id);
+        events.publishEvent(MqEvent.create("article.deleted", id, actor.id(), 0));
         events.publishEvent(new ArticleCacheService.Changed(id));
     }
 

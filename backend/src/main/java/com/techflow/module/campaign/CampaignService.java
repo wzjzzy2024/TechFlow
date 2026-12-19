@@ -7,9 +7,9 @@ import com.techflow.module.user.UserService;
 import jakarta.validation.constraints.*;
 import java.time.*;
 import java.util.*;
-import org.slf4j.MDC;
+import com.techflow.module.mq.MqProducer;
+import com.techflow.module.mq.MqEvent;
 import org.springframework.boot.*;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -17,12 +17,12 @@ public class CampaignService implements ApplicationRunner {
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
     private final CampaignMapper mapper;
     private final CampaignLuaService lua;
-    private final ApplicationEventPublisher events;
+    private final MqProducer producer;
 
-    public CampaignService(CampaignMapper mapper, CampaignLuaService lua, ApplicationEventPublisher events) {
+    public CampaignService(CampaignMapper mapper, CampaignLuaService lua, MqProducer producer) {
         this.mapper = mapper;
         this.lua = lua;
-        this.events = events;
+        this.producer = producer;
     }
 
     public record Create(@NotBlank @Size(max=128) String title, @Size(max=512) String description,
@@ -31,7 +31,6 @@ public class CampaignService implements ApplicationRunner {
                        Instant startTime, Instant endTime, int status) {}
     public record Claim(long campaignId, String claimStatus, String tip) {}
     public record Receipt(long campaignId, String title, String claimCode, int status, Instant createdAt) {}
-    public record Reserved(long id, long user, String requestId) {}
 
     @Override
     public void run(ApplicationArguments args) {
@@ -69,11 +68,11 @@ public class CampaignService implements ApplicationRunner {
         Campaign campaign = find(id);
         if (status(campaign) != 1) throw new BizException(ErrorCode.INVALID, "活动未开始或已结束");
         lua.reserve(campaign, user);
+        var event = MqEvent.create("campaign.claim", id, user, 0);
         try {
-            String requestId = MDC.get("requestId");
-            if (requestId == null) requestId = "req_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-            events.publishEvent(new Reserved(id, user, requestId));
-        } catch (RuntimeException e) {
+            producer.publish(event);
+        } catch (MqProducer.Undelivered e) {
+            // Only compensate definite non-delivery. A lost confirm may still result in a claim.
             lua.release(id, user);
             throw e;
         }

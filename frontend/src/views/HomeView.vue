@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import SearchBar from '../components/SearchBar.vue'
 import { api, type Page, type Category, type Article } from '../api/http'
 
 const categories = ref<Category[]>([])
@@ -24,6 +25,7 @@ watch([page, category, sort], async () => {
 <template>
   <div class="heading">
     <h1>技术文章</h1>
+    <SearchBar />
     <div class="tabs">
       <button v-for="(label, key) in { latest: '最新', hot: '热度' }" :key="key"
         :class="{ selected: sort === key }" @click="sort = key; page = 1">{{ label }}</button>

@@ -1,6 +1,12 @@
 server:
   port: ${SERVER_PORT:8080}
 spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3000ms
   application:
     name: techflow-backend
   profiles:
@@ -21,6 +27,11 @@ mybatis-plus:
       logic-delete-value: 1
       logic-not-delete-value: 0
 techflow:
+  cache:
+    l1-enabled: ${CACHE_L1_ENABLED:true}
+    article-ttl-seconds: 1800
+    article-ttl-jitter-seconds: 300
+    null-ttl-seconds: 120
   jwt:
     secret: ${JWT_SECRET}
     access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS:7200}

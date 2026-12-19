@@ -20,7 +20,11 @@ public class InteractionService {
     private final ArticleService articles;
     private final InteractionMapper mapper;
 
-    public InteractionService(ArticleService articles, InteractionMapper mapper) {
+    private final org.springframework.context.ApplicationEventPublisher events;
+
+    public InteractionService(ArticleService articles, InteractionMapper mapper,
+                              org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
         this.articles = articles;
         this.mapper = mapper;
     }
@@ -45,7 +49,10 @@ public class InteractionService {
         } else {
             delta = -(like ? mapper.unlike(id, user) : mapper.unfavorite(id, user));
         }
-        if (delta != 0) mapper.counts(id, like ? delta : 0, like ? 0 : delta, 0);
+        if (delta != 0) {
+            mapper.counts(id, like ? delta : 0, like ? 0 : delta, 0);
+            changed(id, delta * (like ? 2 : 3));
+        }
         return new Reaction(add, (like ? article.likeCount : article.favoriteCount) + delta);
     }
 
@@ -78,6 +85,7 @@ public class InteractionService {
         }
         mapper.insert(comment);
         mapper.counts(id, 0, 0, 1);
+        changed(id, 4);
         return view(mapper.get(comment.id), List.of());
     }
 
@@ -88,7 +96,15 @@ public class InteractionService {
         if (!actor.admin() && actor.id() != comment.userId) throw new BizException(ErrorCode.FORBIDDEN);
         articles.published(comment.articleId, true);
         int removed = mapper.remove(comment.articleId, id);
-        if (removed > 0) mapper.counts(comment.articleId, 0, 0, -removed);
+        if (removed > 0) {
+            mapper.counts(comment.articleId, 0, 0, -removed);
+            changed(comment.articleId, -4 * removed);
+        }
+    }
+
+    private void changed(long id, int points) {
+        events.publishEvent(new com.techflow.module.article.ArticleCacheService.Changed(id));
+        events.publishEvent(new com.techflow.module.article.ArticleTraffic.Points(id, points));
     }
 
     private Reply view(Comment row, List<Reply> replies) {

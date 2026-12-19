@@ -14,8 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class ArticleService {
     private final ArticleMapper articles;
     private final CategoryMapper categories;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
-    public ArticleService(ArticleMapper articles, CategoryMapper categories) {
+    public ArticleService(ArticleMapper articles, CategoryMapper categories,
+                          org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
         this.articles = articles;
         this.categories = categories;
     }
@@ -41,6 +44,12 @@ public class ArticleService {
     }
 
     @Transactional(readOnly=true)
+    public View snapshot(long id) {
+        Article article = articles.selectById(id);
+        return article == null ? null : view(article, null);
+    }
+
+    @Transactional(readOnly=true)
     public View detail(long id, Principal actor) {
         Article article = find(id);
         if (article.status != 1 && !editable(article, actor)) throw new BizException(ErrorCode.NOT_FOUND);
@@ -54,6 +63,7 @@ public class ArticleService {
         apply(article, dto);
         articles.insert(article);
         addTags(article.id, dto.tags());
+        events.publishEvent(new ArticleCacheService.Changed(article.id));
         return saved(article);
     }
 
@@ -64,6 +74,7 @@ public class ArticleService {
         articles.edit(article);
         articles.clearTags(id);
         addTags(id, dto.tags());
+        events.publishEvent(new ArticleCacheService.Changed(id));
         return saved(article);
     }
 
@@ -71,6 +82,7 @@ public class ArticleService {
     public void delete(long id, Principal actor) {
         forEdit(id, actor);
         articles.deleteById(id);
+        events.publishEvent(new ArticleCacheService.Changed(id));
     }
 
     public Article published(long id, boolean lock) {

@@ -53,3 +53,7 @@ pre { background: #16353a; color: #effffc; padding: 16px; overflow: auto; }
   button, .primary { padding: 7px 9px; }
   .brand { font-size: 20px; }
 }
+@media (max-width: 430px) {
+  nav { flex-wrap: wrap; min-height: 66px; height: auto; font-size: 14px; }
+  .brand i { display: none; }
+}

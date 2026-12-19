@@ -4,81 +4,72 @@ import com.techflow.common.api.ErrorCode;
 import com.techflow.common.exception.BizException;
 import com.techflow.module.auth.JwtTokenProvider.*;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.time.Instant;
-import java.util.ArrayDeque;
-import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.scheduling.annotation.Scheduled;
+import java.security.*;
+import java.time.*;
+import java.util.HexFormat;
+import java.util.List;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 @Component
 public class AuthState {
-    private record Refresh(byte[] hash, Instant expiry) {}
-    private record Access(long userId, Instant expiry) {}
-    private final ConcurrentHashMap<Long, Refresh> refreshes = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, Access> accesses = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, ArrayDeque<Long>> loginAttempts = new ConcurrentHashMap<>();
+    private final StringRedisTemplate redis;
+    private static final DefaultRedisScript<Long> ISSUE = new DefaultRedisScript<>("""
+        if ARGV[1] ~= '' and redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+        redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3])
+        redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', ARGV[4])
+        redis.call('ZADD', KEYS[2], ARGV[5], ARGV[6])
+        redis.call('PEXPIREAT', KEYS[2], redis.call('ZREVRANGE', KEYS[2], 0, 0, 'WITHSCORES')[2])
+        return 1
+        """, Long.class);
+    private static final DefaultRedisScript<Long> LOGOUT = new DefaultRedisScript<>("""
+        redis.call('SET', KEYS[3], '1', 'PX', ARGV[1])
+        redis.call('ZREM', KEYS[2], ARGV[2])
+        return redis.call('DEL', KEYS[1])
+        """, Long.class);
 
-    public synchronized void issue(long userId, Token access, Token refresh) {
-        refreshes.put(userId, new Refresh(hash(refresh.value()), refresh.expiresAt()));
-        accesses.put(access.jti(), new Access(userId, access.expiresAt()));
+    public AuthState(StringRedisTemplate redis) { this.redis = redis; }
+
+    private String refreshKey(long id) { return "tf:auth:refresh:" + id; }
+    private String accessKey(long id) { return "tf:auth:access:" + id; }
+
+    public void issue(long id, Token access, Token refresh) {
+        save(id, "", access, refresh);
     }
 
-    public synchronized void rotate(long userId, String oldToken, Token access, Token refresh) {
-        Refresh current = refreshes.get(userId);
-        if (current == null || !current.expiry().isAfter(Instant.now())
-                || !MessageDigest.isEqual(current.hash(), hash(oldToken))) {
-            throw new BizException(ErrorCode.REFRESH);
-        }
-        issue(userId, access, refresh);
+    public void rotate(long id, String previous, Token access, Token refresh) {
+        save(id, hash(previous), access, refresh);
+    }
+
+    private void save(long id, String expected, Token access, Token refresh) {
+        Long result = redis.execute(ISSUE, List.of(refreshKey(id), accessKey(id)), expected, hash(refresh.value()),
+            ttl(refresh.expiresAt()), Long.toString(System.currentTimeMillis()),
+            Long.toString(access.expiresAt().toEpochMilli()), access.jti());
+        if (!Long.valueOf(1).equals(result)) throw new BizException(ErrorCode.REFRESH);
     }
 
     public boolean active(Parsed token) {
-        Access access = accesses.get(token.jti());
-        return access != null && access.userId() == token.userId() && access.expiry().isAfter(Instant.now());
+        return !redis.hasKey("tf:auth:blacklist:" + token.jti())
+            && redis.opsForZSet().score(accessKey(token.userId()), token.jti()) != null;
     }
 
-    public synchronized void logout(Parsed token) {
-        accesses.remove(token.jti());
-        refreshes.remove(token.userId());
+    public void logout(Parsed token) {
+        redis.execute(LOGOUT, List.of(refreshKey(token.userId()), accessKey(token.userId()),
+            "tf:auth:blacklist:" + token.jti()), ttl(token.expiresAt()), token.jti());
     }
 
-    public synchronized void revokeUser(long userId) {
-        refreshes.remove(userId);
-        accesses.values().removeIf(access -> access.userId() == userId);
+    public void revokeUser(long id) {
+        redis.delete(List.of(refreshKey(id), accessKey(id)));
     }
 
-    public void checkLoginRate(String ip) {
-        long now = System.currentTimeMillis();
-        loginAttempts.compute(ip, (key, attempts) -> {
-            if (attempts == null) attempts = new ArrayDeque<>();
-            expireAttempts(attempts, now);
-            if (attempts.size() >= 20) throw new BizException(ErrorCode.RATE_LIMIT);
-            attempts.addLast(now);
-            return attempts;
-        });
+    private String ttl(Instant expires) {
+        return Long.toString(Math.max(1, Duration.between(Instant.now(), expires).toMillis()));
     }
 
-    @Scheduled(fixedDelay = 60_000)
-    void purge() {
-        Instant now = Instant.now();
-        accesses.values().removeIf(access -> !access.expiry().isAfter(now));
-        refreshes.values().removeIf(refresh -> !refresh.expiry().isAfter(now));
-        long millis = System.currentTimeMillis();
-        loginAttempts.keySet().forEach(ip -> loginAttempts.computeIfPresent(ip, (key, attempts) -> {
-            expireAttempts(attempts, millis);
-            return attempts.isEmpty() ? null : attempts;
-        }));
-    }
-
-    private void expireAttempts(ArrayDeque<Long> attempts, long now) {
-        while (!attempts.isEmpty() && attempts.getFirst() <= now - 60_000) attempts.removeFirst();
-    }
-
-    private byte[] hash(String value) {
+    private String hash(String value) {
         try {
-            return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 unavailable", e);
         }

@@ -3,7 +3,7 @@ package com.techflow.module.auth;
 import com.techflow.common.api.Result;
 import com.techflow.common.util.SecurityUtils;
 import com.techflow.module.auth.AuthService.*;
-import jakarta.servlet.http.HttpServletRequest;
+import com.techflow.common.annotation.RateLimit;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,8 +18,9 @@ public class AuthController {
     Result<Registration> register(@Valid @RequestBody Register dto) { return Result.ok(auth.register(dto)); }
 
     @PostMapping("/login")
-    Result<LoginResult> login(@Valid @RequestBody Login dto, HttpServletRequest request) {
-        return Result.ok(auth.login(dto, request.getRemoteAddr()));
+    @RateLimit(key="ip", limit=20, windowSeconds=60)
+    public Result<LoginResult> login(@Valid @RequestBody Login dto) {
+        return Result.ok(auth.login(dto));
     }
 
     @PostMapping("/refresh")

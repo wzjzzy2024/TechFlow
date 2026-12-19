@@ -15,6 +15,7 @@ async function logout() {
 <template>
   <header><nav>
     <RouterLink to="/" class="brand"><i aria-hidden="true">↗</i>TechFlow</RouterLink>
+    <RouterLink to="/campaigns">限量活动</RouterLink>
     <RouterLink to="/editor" class="primary">＋ 写文章</RouterLink>
     <template v-if="store.user">
       <span class="nickname">{{ store.user.nickname }}</span>

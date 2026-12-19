@@ -12,7 +12,13 @@ public class ArticleController {
     private final ArticleService articles;
     private final ArticleSubmission submissions;
 
-    public ArticleController(ArticleService articles, ArticleSubmission submissions) {
+    private final ArticleCacheService cache;
+    private final ArticleTraffic traffic;
+
+    public ArticleController(ArticleService articles, ArticleSubmission submissions, ArticleCacheService cache,
+                             ArticleTraffic traffic) {
+        this.cache = cache;
+        this.traffic = traffic;
         this.articles = articles;
         this.submissions = submissions;
     }
@@ -25,7 +31,15 @@ public class ArticleController {
     }
 
     @GetMapping("/{id}")
-    Result<View> get(@PathVariable long id) { return Result.ok(articles.detail(id, SecurityUtils.current())); }
+    Result<View> get(@PathVariable long id, jakarta.servlet.http.HttpServletRequest request) {
+        var actor = SecurityUtils.current();
+        return Result.ok(cache.detail(id, actor, actor == null ? "ip:" + request.getRemoteAddr() : "user:" + actor.id()));
+    }
+
+    @GetMapping("/hot")
+    Result<java.util.List<View>> hot(@RequestParam(defaultValue="10") int limit) {
+        return Result.ok(traffic.hot(limit));
+    }
 
     @PostMapping
     Result<Saved> post(@Valid @RequestBody Write dto, @RequestHeader(name="Idempotency-Key", required=false) String key) {

@@ -5,6 +5,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', component: () => import('../views/HomeView.vue') },
+    { path: '/campaigns', component: () => import('../views/CampaignView.vue') },
     { path: '/login', component: () => import('../views/LoginView.vue') },
     { path: '/articles/:id', component: () => import('../views/ArticleDetailView.vue') },
     { path: '/editor/:id?', component: () => import('../views/ArticleEditorView.vue'), meta: { auth: true } }

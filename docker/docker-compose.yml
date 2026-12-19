@@ -4,7 +4,30 @@ networks:
     driver: bridge
 volumes:
   mysql_data:
+  redis_data:
 services:
+  redis:
+    image: redis:7.2-alpine
+    container_name: tf-redis
+    profiles: ["core", "full"]
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -ec
+      - |
+        exec redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru --requirepass "$$REDISCLI_AUTH"
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [tf-net]
   mysql:
     image: mysql:8.0
     container_name: tf-mysql

@@ -3,6 +3,8 @@ import { ref, watch } from 'vue'
 import { api, type Page, type Category, type Article } from '../api/http'
 
 const categories = ref<Category[]>([])
+const hot = ref<Article[]>([])
+api<Article[]>('/articles/hot?limit=10').then(data => hot.value = data)
 const category = ref(0)
 const page = ref(1)
 const sort = ref('latest')
@@ -27,7 +29,7 @@ watch([page, category, sort], async () => {
         :class="{ selected: sort === key }" @click="sort = key; page = 1">{{ label }}</button>
     </div>
   </div>
-  <div class="columns">
+  <div class="columns" :class="{ ranked: hot.length }">
     <aside class="panel">
       <button v-for="item in [{ id: 0, name: '全部文章', articleCount: categories.reduce((n,c) => n+c.articleCount,0) }, ...categories]"
         :key="item.id" :class="{ selected: category === item.id }" @click="category = item.id; page = 1">
@@ -48,5 +50,25 @@ watch([page, category, sort], async () => {
         <button :disabled="!result.hasMore" @click="page++">下一页</button>
       </div>
     </section>
+    <section v-if="hot.length" class="panel rankings">
+      <h2>今日热榜</h2>
+      <ol>
+        <li v-for="item in hot" :key="item.id">
+          <RouterLink :to="'/articles/' + item.id">{{ item.title }}</RouterLink>
+        </li>
+      </ol>
+    </section>
   </div>
 </template>
+
+<style scoped>
+.rankings { padding: 18px; font-size: 14px; }
+.rankings ol { padding-left: 22px; margin-bottom: 0; }
+.rankings li { margin-top: 12px; }
+@media (min-width: 970px) {
+  .columns.ranked { grid-template-columns: 204px minmax(0,1fr) 230px; gap: 18px; }
+}
+@media (min-width: 721px) and (max-width: 969px) {
+  .rankings { grid-column: 2; }
+}
+</style>

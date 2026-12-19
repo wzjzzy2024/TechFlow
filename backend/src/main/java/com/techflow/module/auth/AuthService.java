@@ -52,8 +52,7 @@ public class AuthService {
         return new Registration(user.id, user.username, user.nickname, user.role);
     }
 
-    public LoginResult login(Login dto, String ip) {
-        state.checkLoginRate(ip);
+    public LoginResult login(Login dto) {
         SysUser user = users.findAccount(dto.account());
         boolean matches = encoder.matches(validatePassword(dto.password()), user == null ? dummyHash : user.passwordHash);
         if (!matches || user == null || user.status != 1) throw new BizException(ErrorCode.UNAUTHORIZED);

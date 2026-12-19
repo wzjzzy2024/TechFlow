@@ -37,10 +37,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         boolean publicAuth = List.of("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/refresh").contains(path);
         if (!publicAuth && header != null && header.startsWith("Bearer ")) {
             var token = parse(header.substring(7));
-            if (token != null && state.active(token)) {
+            if (token != null) {
                 SysUser user;
                 try {
-                    user = users.selectById(token.userId());
+                    user = state.active(token) ? users.selectById(token.userId()) : null;
                 } catch (org.springframework.dao.DataAccessException e) {
                     resolver.resolveException(request, response, null, e);
                     return;

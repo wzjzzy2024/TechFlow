@@ -1,0 +1,52 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue'
+import { api, type Page, type Category, type Article } from '../api/http'
+
+const categories = ref<Category[]>([])
+const category = ref(0)
+const page = ref(1)
+const sort = ref('latest')
+const result = ref<Page<Article>>()
+let sequence = 0
+api<Category[]>('/categories').then(data => categories.value = data)
+
+watch([page, category, sort], async () => {
+  const current = ++sequence
+  const query = new URLSearchParams({ page: String(page.value), sort: sort.value })
+  if (category.value) query.set('categoryId', String(category.value))
+  const data = await api<Page<Article>>('/articles?' + query)
+  if (sequence === current) result.value = data
+}, { immediate: true })
+</script>
+
+<template>
+  <div class="heading">
+    <h1>技术文章</h1>
+    <div class="tabs">
+      <button v-for="(label, key) in { latest: '最新', hot: '热度' }" :key="key"
+        :class="{ selected: sort === key }" @click="sort = key; page = 1">{{ label }}</button>
+    </div>
+  </div>
+  <div class="columns">
+    <aside class="panel">
+      <button v-for="item in [{ id: 0, name: '全部文章', articleCount: categories.reduce((n,c) => n+c.articleCount,0) }, ...categories]"
+        :key="item.id" :class="{ selected: category === item.id }" @click="category = item.id; page = 1">
+        {{ item.name }} <small>{{ item.articleCount }}</small>
+      </button>
+    </aside>
+    <section v-if="result">
+      <p v-if="!result.items.length" class="panel">这个分类还没有文章。</p>
+      <RouterLink v-for="item in result.items" :key="item.id" :to="'/articles/' + item.id" class="panel card">
+        <div class="meta"><b>{{ categories.find(c => c.id === item.categoryId)?.name }}</b>{{ item.publishedAt?.slice(0,10) }}</div>
+        <h2>{{ item.title }}</h2>
+        <p>{{ item.summary }}</p>
+        <div class="meta"><span v-for="tag in item.tags" :key="tag"># {{ tag }}</span>
+          <small>{{ item.likeCount }} 赞　{{ item.commentCount }} 评论</small></div>
+      </RouterLink>
+      <div class="row" v-if="page > 1 || result.hasMore">
+        <button :disabled="page === 1" @click="page--">上一页</button>{{ page }}
+        <button :disabled="!result.hasMore" @click="page++">下一页</button>
+      </div>
+    </section>
+  </div>
+</template>

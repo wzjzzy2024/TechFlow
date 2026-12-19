@@ -1,0 +1,18 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useUser } from '../stores/user'
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/', component: () => import('../views/HomeView.vue') },
+    { path: '/login', component: () => import('../views/LoginView.vue') },
+    { path: '/articles/:id', component: () => import('../views/ArticleDetailView.vue') },
+    { path: '/editor/:id?', component: () => import('../views/ArticleEditorView.vue'), meta: { auth: true } }
+  ],
+  scrollBehavior: () => ({ top: 0 })
+})
+
+router.beforeEach(to => {
+  if (to.meta.auth && !useUser().user) return { path: '/login', query: { redirect: to.fullPath } }
+})
+export default router

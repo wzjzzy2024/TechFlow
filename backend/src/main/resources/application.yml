@@ -1,0 +1,40 @@
+server:
+  port: ${SERVER_PORT:8080}
+spring:
+  application:
+    name: techflow-backend
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:techflow}?characterEncoding=UTF-8&connectionTimeZone=Asia/Shanghai
+    username: ${MYSQL_USER:techflow}
+    password: ${MYSQL_PASSWORD}
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+techflow:
+  jwt:
+    secret: ${JWT_SECRET}
+    access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS:7200}
+    refresh-ttl-seconds: ${JWT_REFRESH_TTL_SECONDS:604800}
+  init-admin:
+    username: ${INIT_ADMIN_USERNAME:admin}
+    password: ${INIT_ADMIN_PASSWORD}
+  search:
+    engine: ${SEARCH_ENGINE:mysql}
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+logging:
+  pattern:
+    level: "%5p [requestId=%X{requestId}]"

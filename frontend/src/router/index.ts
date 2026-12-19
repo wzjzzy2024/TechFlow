@@ -4,6 +4,8 @@ import { useUser } from '../stores/user'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
+    { path: '/kb', component: () => import('../views/KnowledgeBaseView.vue'), meta: { auth: true } },
+    { path: '/ai', component: () => import('../views/AiAssistantView.vue'), meta: { auth: true } },
     { path: '/', component: () => import('../views/HomeView.vue') },
     { path: '/search', component: () => import('../views/SearchView.vue') },
     { path: '/profile', component: () => import('../views/ProfileView.vue'), meta: { auth: true } },

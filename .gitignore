@@ -6,3 +6,4 @@
 /frontend/dist/
 *.tsbuildinfo
 /uploads/
+/backend/uploads/

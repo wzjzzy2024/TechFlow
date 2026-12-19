@@ -1,4 +1,4 @@
-# TechFlow · v0.3.0
+# TechFlow · v0.4.0
 
 TechFlow 提供技术文章、Markdown 编辑、互动、双 Token 登录、管理员接口、多级缓存、今日热榜、日 UV、滑动窗口限流和限量活动。M3 加入 RabbitMQ 异步处理、站内通知、MySQL 搜索与可选的 Elasticsearch 中文检索。
 
@@ -40,6 +40,13 @@ Redis 保存刷新凭证哈希、有效访问凭证 ID、登出黑名单和发�
 - 访问文章后，首页热榜按上海日期更新。浏览、点赞、收藏和评论的分值分别为 1、2、3、4。取消互动时扣回对应分值。匿名访客按 IP、登录用户按用户 ID 计入 HyperLogLog。
 - 在 `/campaigns` 查看余量、领取和核对个人凭证。管理员可通过 `POST /api/v1/admin/campaigns` 提交 title、description、totalQuota、startTime、endTime，时间用 ISO-8601 UTC。活动创建和应用启动时预热库存。
 - 领取通过 Lua 预扣，收到 RabbitMQ 投递确认后返回 PROCESSING。消费者在同一事务里记录消费日志、扣减 MySQL 余量、增加版本、生成领取记录和通知。
+
+## M4 配置与验收
+
+1. 保留核心服务。设置独立的 `QDRANT_API_KEY`，运行 `docker compose --env-file .env -f docker/docker-compose.yml --profile core --profile full up -d qdrant`。Qdrant 1.11.3 默认在本机开放 HTTP 6333 和 gRPC 6334。后端使用 gRPC。首次写入时创建 `QDRANT_COLLECTION`，更换嵌入模型需使用新集合并重新索引文档。
+2. Spring AI 1.0.3 使用 OpenAI 兼容接口。配置 `LLM_BASE_URL`、`LLM_CHAT_MODEL`、`LLM_API_KEY` 和 `EMBEDDING_BASE_URL`、`EMBEDDING_MODEL`、`EMBEDDING_API_KEY`，重新加载环境变量并启动后端。私有资料会发给配置的模型服务，使用可信端点。本地 Ollama 验收使用同一地址 `http://127.0.0.1:11439`，分别使用 `qwen2.5:7b-instruct-q4_K_M` 和 `bge-m3:latest`。需先用该端口启动 Ollama，两个密钥变量均填本地专用非空值。留空或将聊天密钥设为 `placeholder` 时，对话返回 HTTP 503 和业务码 50301。
+3. 登录后在 `/kb` 上传不超过 20 MB 的 PDF、UTF-8 Markdown 或文本。默认私有，仅管理员可上传公开文档。文件存入 `UPLOAD_DIR`，路径相对后端工作目录。等待索引完成后，在 `/ai` 选择知识库问答并点击来源查看片段。学习规划最多调用四次工具，通过当前用户身份读取已有学习记录。
+4. 在独立验收环境中预先发布至少三篇含 Redis 的文章。后端启动后，在仓库根目录执行 `node scripts/m4.mjs`。脚本注册两个测试账号，上传私有笔记，验证本人命中、跨用户检索和会话隔离，删除笔记，再用两条验收题核对 Agent 事件顺序及历史记录，最后验证普通对话。测试账号和会话保留在验收库中。模型输出和 token 数随推理变化。
 
 ## M3 验收
 

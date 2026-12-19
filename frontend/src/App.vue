@@ -28,6 +28,8 @@ async function logout() {
   <header><nav>
     <RouterLink to="/" class="brand"><i aria-hidden="true">↗</i>TechFlow</RouterLink>
     <RouterLink to="/campaigns">限量活动</RouterLink>
+    <RouterLink to="/kb">知识库</RouterLink>
+    <RouterLink to="/ai">AI 助手</RouterLink>
     <RouterLink to="/editor" class="primary">＋ 写文章</RouterLink>
     <template v-if="store.user">
       <RouterLink to="/profile">通知 <b v-if="store.unreadNotifyCount">{{ store.unreadNotifyCount }}</b></RouterLink>

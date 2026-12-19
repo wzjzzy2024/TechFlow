@@ -18,6 +18,11 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    ResponseEntity<Result<Void>> tooLarge() {
+        return response(ErrorCode.FILE, "文档大小超过限制");
+    }
+
     @ExceptionHandler(BizException.class)
     ResponseEntity<Result<Void>> business(BizException e) {
         return response(e.error, e.getMessage());

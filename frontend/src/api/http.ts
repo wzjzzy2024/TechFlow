@@ -15,7 +15,7 @@ http.interceptors.request.use(config => {
   return config
 })
 
-async function refresh() {
+export async function refresh() {
   if (isRefreshing) return new Promise<string>((resolve, reject) => pendingQueue.push({ resolve, reject }))
   const store = useUser()
   const refreshToken = store.refreshToken

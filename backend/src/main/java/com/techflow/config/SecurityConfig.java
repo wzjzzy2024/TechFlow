@@ -33,6 +33,7 @@ public class SecurityConfig {
                 .authenticationEntryPoint((req, res, e) -> write(res, json, ErrorCode.UNAUTHORIZED))
                 .accessDeniedHandler((req, res, e) -> write(res, json, ErrorCode.FORBIDDEN)))
             .authorizeHttpRequests(routes -> routes
+                .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll()
                 .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/v1/campaigns/my-claims").authenticated()

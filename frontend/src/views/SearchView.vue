@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useUser } from '../stores/user'
 import DOMPurify from 'dompurify'
 import { api, type Category, type Page } from '../api/http'
 import SearchBar from '../components/SearchBar.vue'
@@ -13,6 +14,7 @@ interface Hit {
   categoryName: string
 }
 const q = String(useRoute().query.q || '')
+if (q.trim() && q.length <= 128 && useUser().user) void api('/behaviors','POST',{actionType:'SEARCH',keyword:q})
 const category = ref(0)
 const tag = ref('')
 const sort = ref('relevance')

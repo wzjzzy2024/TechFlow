@@ -3,6 +3,8 @@ package com.techflow.module.user;
 import com.techflow.common.api.*;
 import com.techflow.common.exception.BizException;
 import com.techflow.module.auth.AuthState;
+import com.techflow.module.ai.AiMapper;
+import java.util.List;
 import jakarta.validation.constraints.*;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -14,7 +16,20 @@ public class UserService {
     private final UserMapper users;
     private final AuthState state;
 
-    public UserService(UserMapper users, AuthState state) {
+    private final AiMapper activity;
+
+    public record Link(long id, String title, int status) {}
+    public record Study(long articleId, String title, String actionType, int durationSec, Instant createdAt) {}
+    public record Library(List<Link> articles, List<Link> favorites, List<Study> history) {}
+
+    public Library library(long user) {
+        var history = activity.history(user,30,20).stream().map(row -> new Study(row.articleId(),
+            row.title(),row.actionType(),row.durationSec(),utc(row.createdAt()))).toList();
+        return new Library(users.authored(user), users.favorites(user), history);
+    }
+
+    public UserService(UserMapper users, AuthState state, AiMapper activity) {
+        this.activity = activity;
         this.users = users;
         this.state = state;
     }

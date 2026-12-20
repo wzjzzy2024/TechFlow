@@ -1,13 +1,71 @@
-# TechFlow · v0.4.0
+# TechFlow · v0.5.0
 
-TechFlow 提供技术文章、Markdown 编辑、互动、双 Token 登录、管理员接口、多级缓存、今日热榜、日 UV、滑动窗口限流和限量活动。M3 加入 RabbitMQ 异步处理、站内通知、MySQL 搜索与可选的 Elasticsearch 中文检索。
+TechFlow 提供技术文章、Markdown 编辑、互动、双 Token 登录、管理员接口、多级缓存、今日热榜、日 UV、滑动窗口限流和限量活动。登录后可通过标签推荐发现文章，在个人知识库中追溯回答来源，或让学习助手根据阅读记录制定计划。管理员可查询死信积压、管理用户和分类、发布限量活动。
+
+## 快速启动
+
+演示入口为本机 [TechFlow](http://localhost/)，尚未发布公网演示。使用支持 include 的 Docker Compose v2。在仓库根目录首次复制 `.env.example` 为 `.env`，不要覆盖已有配置。替换密码和密钥占位值，JWT_SECRET 至少 32 字节。开发与压测使用不同项目名和数据卷。请先释放宿主机 80、8080 及配置中的中间件端口。
+
+```sh
+docker compose --profile core up -d --build --wait
+curl -I http://localhost/
+curl -s http://localhost/api/v1/categories
+```
+
+也可使用 `docker compose -f docker/docker-compose.yml --env-file .env --profile core --profile app up -d --build`。core 包含 MySQL、Redis、RabbitMQ、后端和 Nginx 前端，默认走 MySQL 搜索。切换全栈时在 .env 设置 `SEARCH_ENGINE=es`、Qdrant 密钥及模型变量，执行 `docker compose --profile full up -d --build --wait`。首次构建需访问 Maven、npm 和 IK 插件源。ES 启动期间可能回退到 MySQL，请检查搜索响应的 engine。
+
+容器内模型地址须从后端可达，127.0.0.1 只指向容器本身。下文 Ollama 回环地址适用于在宿主机运行的后端。未配置模型密钥仍可使用核心功能。停用时执行 `docker compose --profile core --profile full down`，保留数据卷。
+
+## 架构与技术选型
+
+```mermaid
+flowchart LR
+  Web[Vue 3 + Nginx] --> API[Spring Boot 3.3 / Java 21]
+  API --> MySQL
+  API --> Caffeine --> Redis
+  API --> RabbitMQ --> Consumer[异步消费者]
+  Consumer --> MySQL
+  Consumer --> ES[Elasticsearch + IK]
+  API --> ES
+  API --> AI[Spring AI] --> Qdrant
+  AI --> LLM[模型服务]
+```
+
+MySQL 事务和唯一键保证领取、互动与消费幂等。Caffeine 降低热点读的网络开销，Redis 负责跨实例状态与 Lua 原子操作。RabbitMQ 分离领取确认与落库，ES 提供中文分词和高亮。Qdrant 在向量搜索时按元数据隔离文档，Spring AI 统一接入模型和受控工具。
+
+## 核心工程实现
+
+- 并发请求遇到 40101 时共用一次刷新，队列重放原请求，刷新失败清空身份。Redis Pub/Sub 通知缓存失效，随机 TTL 分散回源。
+- Lua 先查重和扣减，消息确认后返回 PROCESSING，消费端在同一事务记录幂等日志并生成凭证。管理页显示实际死信数。
+- 阅读累计可见 15 秒后记录浏览和学习。推荐分由标签兴趣 50%、热度 30%、新鲜度 20% 组成。游客使用热榜。
+- RAG 先做公开或本人过滤，再核对数据库。Agent 最多调用四次工具，通过 SSE 发送工具进度、引用、文本增量和完成信息。Nginx 对该路径关闭缓冲。
+
+## 目录与接口
+
+`backend/` 包含 Java 服务和测试，`frontend/` 包含 Vue 页面，`docker/` 包含 Compose、DDL、IK 和 Nginx 配置，`scripts/` 包含冒烟及 k6 脚本。参见 [架构设计](docs/architecture.md)、[Swagger UI](http://localhost/swagger-ui/index.html) 和 [OpenAPI](http://localhost/v3/api-docs)。登录后访问 `/profile` 查看最近的文章、收藏与学习记录，管理员访问 `/admin`。
+
+## 压测对比数据
+
+2026-12-20 本地 k6 实测。详见 [压测报告与复跑步骤](docs/benchmark-report.md)。搜索首轮出现连接异常与 MySQL 回退，下表采用修复后全部命中 ES 的结果。
+
+| 场景 | 峰值目标 VU | 配置时长 | 请求数 | 平均 ms | P95 ms | P99 ms | RPS | 错误率 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 详情直查 MySQL | 200 | 60 s | 106151 | 2.44 | 4.69 | 7.14 | 1831.40 | 0% |
+| 详情 Redis | 200 | 60 s | 107534 | 1.72 | 4.03 | 6.54 | 1856.12 | 0% |
+| 详情 Caffeine + Redis | 200 | 60 s | 108484 | 1.18 | 2.68 | 4.68 | 1874.99 | 0% |
+| 抢领 Lua + MQ | 200 | 60 s | 5679 | 5.48 | 10.65 | 15.80 | 97.47 | 0% |
+| 搜索 ES + IK | 200 | 60 s | 91846 | 10.69 | 30.78 | 49.50 | 1549.35 | 0% |
+
+本次热点文章访问中，L1+L2 的 P95 相对直查下降约 43%。抢领活动 8 受理 20 次，重复拒绝 1108 次，售罄拒绝 4551 次。预期拒绝计入请求数，单独核验业务码。MySQL 核对总额 20、剩余 0、版本 20、领取记录 20、不同领取用户 20。
+
+启动核心服务并加载管理员环境变量后，可从根目录执行 `node scripts/m5.mjs` 验证权限、行为、推荐和看板。该脚本在本地验收库创建测试用户，默认通过 80 端口访问。
 
 ## 本地运行
 
 使用 Temurin 21、Maven 3.9.x、MySQL 8.0、Redis 7.2 Alpine、RabbitMQ 3.13 Management Alpine、Node.js 20+ 和 npm。以下命令从仓库根目录使用 PowerShell 7 运行。
 
 1. 首次运行复制 `.env.example` 为 `.env`，填写独立的数据库密码、管理员密码和至少 32 字节的随机 JWT 密钥。保留数据库名 `techflow`。若端口 3306 被占用，修改 `MYSQL_PORT`。
-2. 设置 `REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD` 和 `RABBITMQ_HOST`、`RABBITMQ_PORT`、`RABBITMQ_USER`、`RABBITMQ_PASSWORD`。默认端口为 6379 和 5672。运行 `docker compose --env-file .env -f docker/docker-compose.yml --profile core up -d`。首次使用空卷时，MySQL 按顺序执行 `docker/mysql/01_schema.sql` 和 `02_seed.sql`。使用独立 MySQL 8.0 时可按相同顺序导入两份 SQL，授予应用账户该库的权限，时区设为 +08:00，并单独启动 Redis 和 RabbitMQ。
+2. 设置 `REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD` 和 `RABBITMQ_HOST`、`RABBITMQ_PORT`、`RABBITMQ_USER`、`RABBITMQ_PASSWORD`。默认端口为 6379 和 5672。运行 `docker compose --env-file .env -f docker/docker-compose.yml --profile core up -d mysql redis rabbitmq`。首次使用空卷时，MySQL 按顺序执行 `docker/mysql/01_schema.sql` 和 `02_seed.sql`。使用独立 MySQL 8.0 时可按相同顺序导入两份 SQL，授予应用账户该库的权限，时区设为 +08:00，并单独启动 Redis 和 RabbitMQ。
 3. 在后端终端加载环境变量。示例按每行一个无引号的键值对读取。
 
 ```powershell
@@ -51,7 +109,7 @@ Redis 保存刷新凭证哈希、有效访问凭证 ID、登出黑名单和发�
 ## M3 验收
 
 1. 使用独立验收库和队列，在启动后端前运行 `mvn test`。M3Test 将同一条领取消息投递两次，等待重复消费日志，检查消费记录、通知、领取、版本和余量。RabbitMQ 管理页在 [localhost:15672](http://localhost:15672/)。
-2. 默认 `SEARCH_ENGINE=mysql`。要使用 Elasticsearch，执行 `docker compose --env-file .env -f docker/docker-compose.yml --profile core --profile full up -d --build`，等待 ES 健康。镜像构建安装匹配 8.13.4 的 IK 插件。设置 `SEARCH_ENGINE=es`、`ES_URIS=http://localhost:9200`，重新加载环境变量并重启后端。
+2. 默认 `SEARCH_ENGINE=mysql`。要使用 Elasticsearch，执行 `docker compose --env-file .env -f docker/docker-compose.yml --profile core --profile full up -d --build elasticsearch`，等待 ES 健康。镜像构建安装匹配 8.13.4 的 IK 插件。设置 `SEARCH_ENGINE=es`、`ES_URIS=http://localhost:9200`，重新加载环境变量并重启后端。
 3. 启动时创建索引 `tf_articles_v1` 与别名 `tf_articles`，同步存量文章。每 5 分钟核对最近一小时变更。发布一篇标题和摘要均含 Redis 的文章，在后端查找 `MQ confirmed route=article.published`，待索引刷新后请求 `GET /api/v1/search/articles?q=Redis`，检查 engine 和高亮字段。在首页搜索框中可按分类、标签及排序筛选。点击导航栏“通知”查看未读消息、单条或全部标为已读。
 4. 切回 `SEARCH_ENGINE=mysql` 并重启，重复查询应返回 mysql 和非空结果。ES 运行时不可用时也会回退到 MySQL。
 

@@ -12,6 +12,11 @@ public class UserController {
 
     public UserController(UserService users) { this.users = users; }
 
+    @GetMapping("/library")
+    Result<UserService.Library> library() {
+        return Result.ok(users.library(SecurityUtils.getCurrentUserId()));
+    }
+
     @GetMapping
     Result<UserService.Profile> get() { return Result.ok(users.get(SecurityUtils.current().id())); }
 

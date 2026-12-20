@@ -41,6 +41,7 @@ public class ArticleCacheService {
     private final ArticleMapper mapper;
     private final ArticleTraffic traffic;
     @Value("${techflow.cache.l1-enabled}") private boolean enabled;
+    @Value("${CACHE_ENABLED:true}") private boolean cacheEnabled;
     @Value("${techflow.cache.article-ttl-seconds}") private int ttl;
     @Value("${techflow.cache.article-ttl-jitter-seconds}") private int jitter;
     @Value("${techflow.cache.null-ttl-seconds}") private int negativeTtl;
@@ -67,6 +68,11 @@ public class ArticleCacheService {
     }
 
     private View load(long id) {
+        if (!cacheEnabled) {
+            View direct = articles.snapshot(id);
+            if (direct == null) throw new BizException(ErrorCode.NOT_FOUND);
+            return direct;
+        }
         // Caffeine serializes fills and invalidations for the same key.
         if (!enabled) return readThrough(id);
         View view = local.get(id, this::readThrough);

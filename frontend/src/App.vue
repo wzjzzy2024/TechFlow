@@ -32,6 +32,7 @@ async function logout() {
     <RouterLink to="/ai">AI 助手</RouterLink>
     <RouterLink to="/editor" class="primary">＋ 写文章</RouterLink>
     <template v-if="store.user">
+      <RouterLink v-if="store.user.role === 'ADMIN'" to="/admin">管理</RouterLink>
       <RouterLink to="/profile">通知 <b v-if="store.unreadNotifyCount">{{ store.unreadNotifyCount }}</b></RouterLink>
       <button @click="logout">退出</button>
     </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUser } from '../stores/user'
 import { api, type Article, type Page } from '../api/http'
@@ -33,7 +33,25 @@ async function load() {
   article.value = await api<Article>(path)
   if (article.value.status === 1) await loadComments(1)
 }
-onMounted(load)
+let timer = 0
+let disposed = false
+const report = (actionType:string, durationSec = 0) =>
+  api('/behaviors','POST',{ articleId:article.value?.id, actionType, durationSec })
+onMounted(async () => {
+  await load()
+  if (disposed || !store.user || article.value?.status !== 1) return
+  let seconds = 0
+  timer = window.setInterval(() => {
+    if (document.hidden) return
+    seconds++
+    if (seconds >= 15) {
+      clearInterval(timer)
+      void report('VIEW')
+      void report('STUDY',seconds)
+    }
+  },1000)
+})
+onUnmounted(() => { disposed = true; clearInterval(timer) })
 
 async function react(kind: 'like' | 'favorite') {
   if (!store.user) return router.push(login)
@@ -44,6 +62,7 @@ async function react(kind: 'like' | 'favorite') {
   try {
     const result = await api<{ active: boolean, count: number }>(path + '/' + kind, active ? 'DELETE' : 'POST')
     item[liked ? 'liked' : 'favorited'] = result.active
+    if (result.active) void report(kind.toUpperCase())
     item[liked ? 'likeCount' : 'favoriteCount'] = result.count
   } finally {
     busy.value = false
@@ -59,6 +78,7 @@ async function post() {
     })
     reply.value = undefined
     content.value = ''
+    void report('COMMENT')
     await load()
   } finally {
     busy.value = false

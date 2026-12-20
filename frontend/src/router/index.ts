@@ -4,6 +4,7 @@ import { useUser } from '../stores/user'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
+    { path: '/admin', component: () => import('../views/AdminView.vue'), meta: { auth: true, admin: true } },
     { path: '/kb', component: () => import('../views/KnowledgeBaseView.vue'), meta: { auth: true } },
     { path: '/ai', component: () => import('../views/AiAssistantView.vue'), meta: { auth: true } },
     { path: '/', component: () => import('../views/HomeView.vue') },
@@ -19,5 +20,6 @@ const router = createRouter({
 
 router.beforeEach(to => {
   if (to.meta.auth && !useUser().user) return { path: '/login', query: { redirect: to.fullPath } }
+  if (to.meta.admin && useUser().user?.role !== 'ADMIN') return '/'
 })
 export default router

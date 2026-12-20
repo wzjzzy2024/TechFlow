@@ -17,6 +17,11 @@ watch([page, category, sort], async () => {
   const current = ++sequence
   const query = new URLSearchParams({ page: String(page.value), sort: sort.value })
   if (category.value) query.set('categoryId', String(category.value))
+  if (sort.value === 'recommend') {
+    const items = await api<Article[]>('/recommendations/articles?limit=10' + (category.value ? '&categoryId=' + category.value : ''))
+    if (sequence === current) result.value = { items, total:items.length, hasMore:false }
+    return
+  }
   const data = await api<Page<Article>>('/articles?' + query)
   if (sequence === current) result.value = data
 }, { immediate: true })
@@ -27,7 +32,7 @@ watch([page, category, sort], async () => {
     <h1>技术文章</h1>
     <SearchBar />
     <div class="tabs">
-      <button v-for="(label, key) in { latest: '最新', hot: '热度' }" :key="key"
+      <button v-for="(label, key) in { latest: '最新', hot: '热度', recommend:'推荐' }" :key="key"
         :class="{ selected: sort === key }" @click="sort = key; page = 1">{{ label }}</button>
     </div>
   </div>

@@ -15,7 +15,13 @@ public class AdminController {
     private final UserService users;
     private final CategoryService categories;
 
-    public AdminController(UserService users, CategoryService categories) {
+    private final OverviewService metrics;
+
+    @GetMapping("/metrics/overview")
+    Result<OverviewService.Metrics> overview() { return Result.ok(metrics.overview()); }
+
+    public AdminController(UserService users, CategoryService categories, OverviewService metrics) {
+        this.metrics = metrics;
         this.users = users;
         this.categories = categories;
     }

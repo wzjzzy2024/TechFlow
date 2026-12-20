@@ -13,6 +13,10 @@ interface Notice {
   refId: number | null
 }
 const store = useUser()
+interface Link { id:number, title:string, status:number }
+interface Study { articleId:number, title:string, actionType:string, durationSec:number }
+const library = ref<{ articles:Link[], favorites:Link[], history:Study[] }>()
+void api<typeof library.value>('/users/me/library').then(data => library.value = data)
 const page = ref(1)
 const unread = ref(false)
 const result = ref<Page<Notice>>()
@@ -40,6 +44,21 @@ watch([page, unread], refresh, { immediate: true })
 </script>
 
 <template>
+  <details class="panel">
+    <summary>{{ store.user?.nickname }} · 近期学习记录</summary>
+    <p v-if="!library?.history.length">暂无记录</p>
+    <p v-for="(item,i) in library?.history" :key="i">
+      <RouterLink :to="'/articles/' + item.articleId">{{ item.title }}</RouterLink>
+      · {{ item.actionType }} {{ item.durationSec ? item.durationSec + ' 秒' : '' }}
+    </p>
+  </details>
+  <details class="panel" v-for="(items,label) in { 我的文章:library?.articles, 我的收藏:library?.favorites }" :key="label">
+    <summary>{{ label }} · 最近 20 篇</summary>
+    <p v-if="!items?.length">暂无文章</p>
+    <p v-for="item in items" :key="item.id">
+      <RouterLink :to="'/articles/'+item.id">{{ item.title }} {{ item.status===0?'（草稿）':'' }}</RouterLink>
+    </p>
+  </details>
   <div class="heading">
     <h1>站内通知</h1>
     <div>

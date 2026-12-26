@@ -10,11 +10,17 @@
 | 抢领 Lua + MQ | 200 | 60 s | 5679 | 5.48 | 10.65 | 15.80 | 97.47 | 0% |
 | 搜索 ES + IK | 200 | 60 s | 91846 | 10.69 | 30.78 | 49.50 | 1549.35 | 0% |
 
-本次热点文章访问中，L1+L2 的 P95 相对直查下降约 43%。抢领活动 8 受理 20 次，重复拒绝 1108 次，售罄拒绝 4551 次。预期拒绝计入请求数，单独核验业务码。MySQL 核对总额 20、剩余 0、版本 20、领取记录 20、不同领取用户 20。
+五组的目标峰值均为 200 VU，实际采样峰值均为 `vus.max=199`。热点文章 1 的 P95 从直查 MySQL 的 4.69 ms 降至 L1+L2 的 2.68 ms，按未取整数据计算降幅约 43%。
 
-## 检索失败与复测
+抢领的 97.47 RPS 包含业务拒绝。活动 8 共 5679 次请求，其中受理 20 次、重复拒绝 1108 次、售罄拒绝 4551 次。预期的 HTTP 409 计入吞吐，单独核验业务码。MySQL 核对总额 20、剩余 0、版本 20、领取记录 20、不同领取用户 20。
 
-首轮搜索共 95917 次，HTTP 错误率为 0，但有 15044 次未通过 ES 业务断言。日志显示 java.net.BindException: Address not available，服务触发了 MySQL 回退。该轮混合结果不能用作 ES 性能数据。后端改用共享 JDK HTTP 客户端复用连接，保持 2 秒连接超时、8 秒读超时及原压测脚本。复测 91846 次均命中 Elasticsearch。首轮和复测的后端路径占比不同，不宜直接比较吞吐。
+原始汇总位于本地 v0.5.0 审计包的 `evidence/k6/`，表中五行依次对应 `direct.json`、`redis5.json`、`l12.json`、`claim5.json`、`esfinal.json`。下文首轮搜索对应 `search5.json`。延迟和 RPS 按原值四舍五入到两位小数。
+
+## 性能调优案例：EsSearchImpl 端口耗尽
+
+1. **发现回退**　首轮搜索共 95917 次，HTTP 错误率为 0%，但有 15044 次未通过 ES 业务断言。MySQL 回退仍能返回 HTTP 200，因此脚本还检查 `engine=elasticsearch` 和结果非空。
+2. **定位与修复**　日志出现 `java.net.BindException: Address not available`，并发搜索时可用的本地端口耗尽。[`EsSearchImpl`](../backend/src/main/java/com/techflow/module/search/EsSearchImpl.java) 在构造时创建共享的 JDK HTTP 客户端，通过 `JdkClientHttpRequestFactory` 复用 HTTP/1.1 连接，保留 2 秒连接超时与 8 秒读取超时。
+3. **复测**　使用相同脚本再次搜索，91846 次请求全部通过 ES 业务断言，观察到的回退次数为 0。首轮混用了两条查询路径，不能直接比较两轮吞吐量。
 
 ## 环境与口径
 

@@ -2,6 +2,16 @@
 
 TechFlow 提供技术文章、Markdown 编辑、互动、双 Token 登录、管理员接口、多级缓存、今日热榜、日 UV、滑动窗口限流和限量活动。登录后可通过标签推荐发现文章，在个人知识库中追溯回答来源，或让学习助手根据阅读记录制定计划。管理员可查询死信积压、管理用户和分类、发布限量活动。
 
+## 功能预览
+
+以下截图来自本地 Docker 全栈演示环境，点击可查看原图。搜索和 AI 助手使用同一个关键词 `Redis`，可以对照两篇文章的标题与引用。
+
+| 首页与今日热榜 | Agent 工具调用 |
+| --- | --- |
+| [![首页按分类展示文章，右侧列出今日热榜](docs/screenshots/home.png)](docs/screenshots/home.png) | [![展开 search_articles 卡片，查看查询参数、阅读顺序和两条引用](docs/screenshots/agent.png)](docs/screenshots/agent.png) |
+| **Elasticsearch 高亮搜索** | **限量抢领** |
+| [![搜索 Redis 命中两篇文章，标题中的关键词高亮显示](docs/screenshots/search.png)](docs/screenshots/search.png) | [![活动倒计时、剩余名额、领取入口与个人凭证区](docs/screenshots/campaign.png)](docs/screenshots/campaign.png) |
+
 ## 快速启动
 
 演示入口为本机 [TechFlow](http://localhost/)，尚未发布公网演示。使用支持 include 的 Docker Compose v2。在仓库根目录首次复制 `.env.example` 为 `.env`，不要覆盖已有配置。替换密码和密钥占位值，JWT_SECRET 至少 32 字节。开发与压测使用不同项目名和数据卷。请先释放宿主机 80、8080 及配置中的中间件端口。
